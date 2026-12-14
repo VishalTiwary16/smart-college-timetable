@@ -1,0 +1,82 @@
+# Smart College Timetable Generator - Kubernetes deployment
+#
+# __IMAGE__ is replaced by Jenkins with the versioned image it just built and pushed,
+# e.g. localhost:5001/timetable-generator:1.0.12  (see Jenkinsfile, "Deploy" stage).
+# Manual deploy:  (Get-Content k8s/app.yaml) -replace '__IMAGE__','localhost:5001/timetable-generator:latest' | kubectl apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: timetable
+  labels:
+    app.kubernetes.io/part-of: smart-college-timetable
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: timetable-generator
+  namespace: timetable
+  labels:
+    app.kubernetes.io/name: timetable-generator
+    app.kubernetes.io/part-of: smart-college-timetable
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10            # keeps old ReplicaSets so `kubectl rollout undo` works
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: timetable-generator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0                # zero-downtime: a new pod must be Ready before an old one stops
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: timetable-generator
+        app.kubernetes.io/part-of: smart-college-timetable
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: timetable-generator
+          image: __IMAGE__
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8501
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: timetable-generator
+  namespace: timetable
+  labels:
+    app.kubernetes.io/name: timetable-generator
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: timetable-generator
+  sessionAffinity: ClientIP            # Streamlit keeps per-browser session state in the pod
+  ports:
+    - name: http
+      port: 8501
+      targetPort: http
+      nodePort: 30501                  # mapped to http://localhost:30501 by k8s/kind-cluster.yaml
