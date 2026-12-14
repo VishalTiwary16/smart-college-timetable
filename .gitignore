@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+outputs/
+
+# Local credentials (never commit)
+.secrets/
+reports/
+
+# Team working checklist and course handout (not part of the project)
+TEAM-GIT-PLAN.md
+ABL SPM 2026-27.docx.pdf
+team-commands/
